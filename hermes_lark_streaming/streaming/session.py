@@ -49,6 +49,8 @@ class CardSession:
         "footer",
         "guard",
         "image_resolver",
+        "inline_blocks",
+        "inline_render",
         "message_id",
         "segment_state",
         "sequence",
@@ -89,6 +91,9 @@ class CardSession:
         )
 
         self.image_resolver: ImageResolver | None = None
+        # card.inline_cards：从正文取出的 ```lark-card 代码块，以及完成时渲染一次的结果（再次完成时复用）
+        self.inline_blocks: list[str] = []
+        self.inline_render: tuple[list[dict[str, Any]], dict[str, Any] | None] | None = None
         self.segment_state = SegmentState()
         self.element_count: int = 0
         self.split_disabled = False

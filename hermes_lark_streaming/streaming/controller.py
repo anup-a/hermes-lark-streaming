@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import copy
 import logging
 import time
 import uuid
@@ -24,6 +25,7 @@ from ..feishu import (
     CARDKIT_STREAMING_CLOSED,
     FeishuAPIError,
 )
+from . import inline_card
 from .diagnostics import compact_ids, extract_missing_element_id, segment_state_for_log, summarize_actions
 from .flush import CARDKIT_MS
 from .image import ImageResolver
@@ -68,6 +70,12 @@ def _note_segment(key: str) -> Segment:
     seg.text = text
     seg.created = True
     return seg
+
+
+def _with_text(seg: Segment, text: str) -> Segment:
+    out = copy.copy(seg)
+    out.text = text
+    return out
 
 
 async def _resolve_answer_images(
@@ -131,9 +139,13 @@ class StreamingController:
         if now - session.snapshot_at < SNAPSHOT_INTERVAL_SEC:
             return
         session.snapshot_at = now
+        segments = session.active_segments()
+        if self._cfg.inline_cards:  # 快照用副本隐藏 ```lark-card，不改动正在流式的正文
+            segments = [_with_text(seg, inline_card.extract(seg.text)[0]) if seg.type == SegmentType.ANSWER
+                        else seg for seg in segments]
         try:
             card = self._card_from_segments(
-                session, [*session.active_segments(), _note_segment("interrupted_note")], interrupted=True,
+                session, [*segments, _note_segment("interrupted_note")], interrupted=True,
             )
         except Exception:
             _logger.debug("open card snapshot build failed", exc_info=True)
@@ -439,6 +451,8 @@ class StreamingController:
                     )
                 elif seg.type == SegmentType.ANSWER:
                     content = seg.text
+                    if self._cfg.inline_cards:
+                        content = inline_card.hide_while_streaming(content)
                     if session.image_resolver:
                         content = session.image_resolver.resolve_images(content)
                     content = _downgrade_tables(optimize_markdown_style(content)) or " "
@@ -641,6 +655,7 @@ class StreamingController:
         old_card_id = session.card_id
         if not old_card_id:
             return
+        self._take_inline_blocks(session, seal_segments)  # 封存的旧卡不显示 JSON，卡片在完成时渲染
         if session.image_resolver:
             await _resolve_answer_images(
                 seal_segments,
@@ -672,6 +687,26 @@ class StreamingController:
                 old_card_id[:12],
                 exc_info=True,
             )
+
+    def _take_inline_blocks(self, session: CardSession, segments: list[Segment]) -> None:
+        """card.inline_cards：把正文里的 ```lark-card 代码块移到 session，正文只留文字."""
+        if not self._cfg.inline_cards:
+            return
+        for seg in segments:
+            if seg.type == SegmentType.ANSWER and seg.text:
+                seg.text, blocks = inline_card.extract(seg.text)
+                session.inline_blocks.extend(blocks)
+
+    async def _render_inline_cards(
+        self, session: CardSession,
+    ) -> tuple[list[dict[str, Any]], dict[str, Any] | None]:
+        """校验并渲染一次；工具结果晚到导致再次完成时复用同一结果."""
+        if session.inline_render is None:
+            session.inline_render = (
+                await inline_card.render(session.inline_blocks, take_header=not self._cfg.header_enabled)
+                if session.inline_blocks else ([], None)
+            )
+        return session.inline_render
 
     async def _send_card_reference(self, session: CardSession, card_id: str) -> str:
         assert self._client is not None
@@ -802,6 +837,8 @@ class StreamingController:
         segment_state.finalize_segments(len(all_tool_steps))
 
         active_segments = session.active_segments()
+        self._take_inline_blocks(session, active_segments)
+        inline_elements, inline_header = await self._render_inline_cards(session)
 
         if session.image_resolver:
             await _resolve_answer_images(
@@ -811,6 +848,7 @@ class StreamingController:
             )
 
         def complete_card(segments: list[Segment], *, footer: bool = True, done: bool = True) -> dict[str, Any]:
+            # 交互卡片元素只进正文卡（done=False 的是 split_content 的过程卡）
             return build_complete_card(
                 segments=segments,
                 all_tool_steps=all_tool_steps,
@@ -829,6 +867,8 @@ class StreamingController:
                 done_placeholder=done,
                 header_title=self._cfg.header_title,
                 fold_details=self._cfg.fold_details,
+                extra_elements=inline_elements if done else None,
+                extra_header=inline_header if done else None,
             )
 
         card = complete_card(active_segments)

@@ -94,6 +94,11 @@ class Config:
         return bool(self._card_options().get("card_actions_to_agent", False))
 
     @property
+    def inline_cards(self) -> bool:
+        """正文里的 ```lark-card 代码块校验后渲染成交互卡片元素（card.inline_cards）."""
+        return bool(self._card_options().get("inline_cards", False))
+
+    @property
     def rollover_seconds(self) -> float:
         """卡片流式超过该秒数时换新卡（card.rollover_minutes，0 关闭；飞书约 10 分钟关闭流式）."""
         try:

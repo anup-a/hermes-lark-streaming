@@ -21,6 +21,7 @@ running as the live Feishu card plugin for his Hermes agent (Zex).
 - `/mention`-friendly per-group rules and topic-group fixes: silent turns recall their card, and
   turns without an inbound message (background-job notices) reply inside their topic
 - `card.card_actions_to_agent`: clicks on the bot's own cards reach the agent as `[Card action] {...}` with form/input values
+- `card.inline_cards`: a ```` ```lark-card ```` block (Card 2.0 JSON) in the answer is hidden while streaming, checked by the lark-card-catalog validator at the end of the turn and appended to the answer card as real interactive elements; an invalid block becomes a grey "Card dropped: ..." note
 - `card.header.title: conclusion`: the green completed header shows the answer's first line instead of "Completed"
 - `card.header.title: verdict`: when the answer's first line starts with ✅ / ⏳ / ⚠️ / ❌, that line becomes the header title (and leaves the body) and the mark picks the colour: green / blue / orange / red. Unmarked answers fall back to `conclusion`
 - `card.fold_details`: a standalone `**Details**` / `**Evidence…**` / `**How I checked…**` line (bold or `#` heading) in the answer folds everything after it into a collapsed panel

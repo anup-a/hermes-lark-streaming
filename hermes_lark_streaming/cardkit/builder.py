@@ -555,8 +555,14 @@ def build_complete_card(
     done_placeholder: bool = True,
     header_title: str = "status",
     fold_details: bool = False,
+    extra_elements: list[dict] | None = None,
+    extra_header: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
-    """完成态流式卡片 — 按 segments 顺序渲染；done_placeholder=False 时无正文也不补「完成。」."""
+    """完成态流式卡片 — 按 segments 顺序渲染；done_placeholder=False 时无正文也不补「完成。」.
+
+    extra_elements（card.inline_cards 的交互卡片元素）接在正文之后、页脚之前；
+    extra_header 在卡片没有自己的 header 时使用.
+    """
     elements: list[dict] = []
     has_answer = False
     verdict_title, verdict_color, verdict_seg, verdict_rest = (
@@ -591,6 +597,11 @@ def build_complete_card(
             if fold_title:
                 body = _downgrade_tables(optimize_markdown_style(fold_body))
                 elements.append(_build_details_panel(fold_title, body, body_text_size))
+
+    if extra_elements:
+        has_answer = True
+        elements.extend(extra_elements[1:] if not elements and extra_elements[0].get("tag") == "hr"
+                        else extra_elements)
 
     if not has_answer and done_placeholder:
         elements.append({"tag": "markdown", "content": _T["done"][0], "text_size": body_text_size})
@@ -633,6 +644,8 @@ def build_complete_card(
         else:
             conclusion = _conclusion(segments) if header_title in ("conclusion", "verdict") else ""
             card["header"] = _build_header(header_status, conclusion)
+    elif extra_header:
+        card["header"] = extra_header
     return card
 
 

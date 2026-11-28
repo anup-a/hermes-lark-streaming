@@ -56,6 +56,27 @@ verdict and a short summary. Inspired by the KeyClaw bot's `set_final_card` outp
   `value`, `form_value`, `input_value`, `option(s)` and `checked`, replying to the card.
 - Without it, Hermes turns the click into an unknown `/card` command and drops the form values.
 
+### Interactive cards in the answer (`inline_cards: true`)
+- The agent writes a ```` ```lark-card ```` block in its normal answer. It holds either a full
+  Card 2.0 card (`{"schema": "2.0", "header": ..., "body": {"elements": [...]}}`) or a bare
+  `body.elements` array.
+- While the answer streams, the block shows as "_Preparing card…_", never as raw JSON.
+- When the turn ends, each block (at most 3, in order) is checked with the
+  lark-card-catalog validator
+  (`npx tsx src/cli.ts validate - --json`, 15 s timeout; the checkout is `$LARK_CARD_CATALOG`,
+  default `~/work/lark-card-catalog`). A valid card's elements are appended to the answer card,
+  under a divider and above the footer. An invalid card, a timeout or a missing node/tsx keeps the
+  text answer and adds a grey "Card dropped: <first error>" line.
+- The card's header becomes the answer card's header when that card has none; otherwise it shows
+  as a bold title line. The card's own `config` is ignored.
+- With `split_content` the elements go on the answer card, not the work card. Static replies
+  (cron, background notices) get the same treatment.
+- Clicks report the answer card's message id as `card_message_id` (with `card_actions_to_agent`).
+  `PATCH /open-apis/im/v1/messages/<card_message_id>` replaces the whole answer card, text and
+  footer included, so send the full card you want to keep, or answer with a new block instead.
+- Tested live on 2026-11-28: CardKit accepted `select_static` and callback buttons in a closed
+  streaming card, and accepted an im PATCH of that message.
+
 ### HTML and images inside cards
 - ```` ```html ```` blocks in the answer are rendered by headless Chromium (JS runs, so canvas and
   SVG charts work), trimmed to the content height and uploaded as a card image. Theme variables
@@ -88,6 +109,7 @@ platforms:
         rollover_minutes: 8
         card_actions_to_agent: true
         fold_details: true
+        inline_cards: true
         footer:
           fields:
             - [status, elapsed, context]
@@ -170,6 +192,7 @@ All keys below are relative to `platforms.feishu.extra.card`. Unset values use t
 | `recover_orphans` | `false` | Keep a registry and periodic snapshot of open cards in `state/`; after a gateway crash or kill, the next turn replaces cards left on Processing with their last snapshot, marked Interrupted |
 | `rollover_minutes` | `0` | Feishu closes a card's streaming after about 10 minutes; past this age, seal the card with "Continued in the next card" and continue on a new one (`0` disables; `8` recommended) |
 | `card_actions_to_agent` | `false` | Route clicks on the bot's own cards to the agent as a `[Card action] {...}` message with form and input values, instead of Hermes's `/card` command |
+| `inline_cards` | `false` | Turn ```` ```lark-card ```` blocks (Card 2.0 JSON) in the answer into interactive elements on the answer card after the lark-card-catalog validator accepts them (max 3); invalid blocks become a grey "Card dropped: ..." note |
 | `header.enabled` | `false` | Show the status header |
 | `header.title` | `status` | Completed-card header title: `status` ("Completed"), `conclusion` (first line of the final answer, Markdown stripped, up to 80 chars) or `verdict` (a first line starting with ✅ / ⏳ / ⚠️ / ❌ becomes the title and leaves the body; the mark sets the colour green / blue / orange / red; unmarked answers fall back to `conclusion`). Errors and stops keep their status |
 | `fold_details` | `false` | A standalone `**Details**`, `**Evidence…**` or `**How I checked…**` line (bold or `#` heading) folds the rest of the answer into a collapsed panel |

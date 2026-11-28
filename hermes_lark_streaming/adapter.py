@@ -20,10 +20,21 @@ from .cardkit.builder import build_static_card
 from .config import DEFAULT_DOMAIN, LARK_DOMAIN, Config, hermes_home
 from .controller import StreamCardController
 from .feishu import FeishuClient, FeishuClientConfig
+from .streaming import inline_card
 from .streaming.image import ImageResolver
 
 _logger = logging.getLogger(__name__)
 ACTIVE: weakref.WeakSet[Any] = weakref.WeakSet()
+
+
+async def _with_inline_cards(card: dict[str, Any], blocks: list[str]) -> dict[str, Any]:
+    """card.inline_cards for static replies: append the validated cards to the static card."""
+    elements, header = await inline_card.render(blocks, take_header=True)
+    body = card["body"]["elements"]
+    if not body and elements and elements[0].get("tag") == "hr":
+        elements = elements[1:]
+    out = {**card, "body": {**card["body"], "elements": [*body, *elements]}}
+    return {**out, "header": header} if header else out
 
 
 class FeishuStreamingAdapter(builtin.FeishuAdapter):
@@ -142,7 +153,12 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
             # Cron and background notices: render ```html blocks and upload images like live replies.
             if "```html" in content or "![" in content:
                 content = await ImageResolver(self.cards._client, timeout=30.0).resolve_await(content)
+            blocks: list[str] = []
+            if self.cards._cfg.inline_cards:
+                content, blocks = inline_card.extract(content)
             card = build_static_card(content)
+            if blocks:
+                card = await _with_inline_cards(card, blocks)
             message_id = await self.cards._client.send_card_to_chat(
                 chat_id,
                 card,
