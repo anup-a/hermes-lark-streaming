@@ -662,6 +662,36 @@ async def test_synthetic_turn_in_topic_replies_inside_the_topic(adapter):
     await adapter.cards.close()
 
 
+@pytest.mark.asyncio
+async def test_static_card_reply_to_topic_id_uses_topic_message(adapter):
+    event = MessageEvent(
+        text="task",
+        source=SessionSource(platform=Platform.FEISHU, chat_id="chat", user_id="u", thread_id="omt_topic"),
+        message_id="om_topic_msg",
+        raw_message={"message": {"thread_id": "omt_topic"}},
+    )
+    with patch.object(builtin.FeishuAdapter, "handle_message", new=AsyncMock()):
+        await adapter.handle_message(event)
+    await adapter.send("chat", "done", reply_to="omt_topic")
+    assert adapter.cards._client.send_card_to_chat.call_args.kwargs["reply_to_message_id"] == "om_topic_msg"
+    await adapter.send("chat", "done", reply_to="omt_unknown")
+    assert adapter.cards._client.send_card_to_chat.call_args.kwargs["reply_to_message_id"] is None
+
+
+@pytest.mark.asyncio
+async def test_internal_turn_id_is_not_used_as_reply_target(adapter):
+    internal = "c44d61facecc4a83babfbc224fcb0235"
+    adapter.cards._client.send_card_to_chat.side_effect = RuntimeError("card failure")
+    with patch.object(builtin.FeishuAdapter, "send", new=AsyncMock(return_value=SendResult(success=True))) as send:
+        await adapter.send("chat", "answer", reply_to=internal)
+    assert adapter.cards._client.send_card_to_chat.call_args.kwargs["reply_to_message_id"] is None
+    assert send.call_args.kwargs["reply_to"] is None
+    set_session_vars(platform="feishu", chat_id="chat", session_key="s")
+    await adapter.send_stream_frame("", chat_id="chat", reply_to=internal, turn_id="mc-turn")
+    adapter.cards._client.reply_card_by_id.assert_not_called()
+    await adapter.cards.close()
+
+
 def _card_click(**action):
     return SimpleNamespace(
         event=SimpleNamespace(

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import weakref
 from collections import OrderedDict
 from types import SimpleNamespace
@@ -24,6 +25,7 @@ from .streaming import inline_card
 from .streaming.image import ImageResolver
 
 _logger = logging.getLogger(__name__)
+_UUID_HEX = re.compile(r"[0-9a-f]{32}")
 ACTIVE: weakref.WeakSet[Any] = weakref.WeakSet()
 
 
@@ -91,6 +93,19 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
             return None
         return self._topic_anchors.get((chat_id, thread_id))
 
+    def _reply_target(self, chat_id: str, candidate: str | None) -> str | None:
+        """Lark replies reject ids that are not open_message_ids (code 99992354).
+
+        A topic id (omt_) maps to the topic's latest inbound message; a bare uuid hex
+        (turns started outside Lark, e.g. mission control) is dropped so the card goes
+        to the chat instead.
+        """
+        if not candidate:
+            return None
+        if candidate.startswith("omt_"):
+            return self._topic_anchors.get((chat_id, candidate))
+        return None if _UUID_HEX.fullmatch(candidate) else candidate
+
     def supports_native_streaming(self, chat_type: str | None = None, metadata: dict | None = None) -> bool:
         return bool(self.cards._cfg.enabled)
 
@@ -111,7 +126,7 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
         if not finalize and self._stream_cursor and text.endswith(self._stream_cursor):
             text = text[:-len(self._stream_cursor)]
         source_id = get_session_env("HERMES_SESSION_MESSAGE_ID") or reply_to or turn_id
-        anchor = self._card_routes.get((chat_id, source_id), reply_to)
+        anchor = self._card_routes.get((chat_id, source_id)) or self._reply_target(chat_id, reply_to)
         if not anchor:
             anchor = self._topic_anchor(chat_id, get_session_env("HERMES_SESSION_KEY"))
         try:
@@ -146,8 +161,10 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
         # 后台通知按明确目标独立投递，不合并进前台活跃卡片
         if not content.strip():
             return await super().send(chat_id, content, reply_to=reply_to, metadata=metadata)
-        anchor = (reply_to or md.get("reply_to_message_id")
-                  or self._topic_anchor(chat_id, get_session_env("HERMES_SESSION_KEY")) or md.get("thread_id"))
+        anchor = (self._reply_target(chat_id, reply_to)
+                  or self._reply_target(chat_id, md.get("reply_to_message_id"))
+                  or self._topic_anchor(chat_id, get_session_env("HERMES_SESSION_KEY"))
+                  or self._reply_target(chat_id, md.get("thread_id")))
         try:
             assert self.cards._client is not None
             # Cron and background notices: render ```html blocks and upload images like live replies.
@@ -170,7 +187,7 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
             return SendResult(success=True, message_id=message_id)
         except Exception:
             _logger.warning("Static card failed; using built-in reply", exc_info=True)
-            return await super().send(chat_id, content, reply_to=reply_to, metadata=metadata)
+            return await super().send(chat_id, content, reply_to=anchor, metadata=metadata)
 
     async def edit_message(
         self,
