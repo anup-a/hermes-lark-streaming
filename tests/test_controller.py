@@ -579,6 +579,16 @@ async def test_silent_turn_recalls_its_empty_card(controller):
 
 
 @pytest.mark.asyncio
+async def test_silent_turn_with_only_reasoning_recalls_its_card(controller, tmp_path):
+    (tmp_path / "config.yaml").write_text("display:\n  show_reasoning: true\n")
+    c = controller
+    await c.frame("t", "chat", "", reply_to="in", source_id="in")
+    await c.observe("in", "reasoning", {"delta": "thinking about staying silent"})
+    await c.frame("t", "chat", "", reply_to="in", source_id="in", finalize=True)
+    c._client.delete_message.assert_awaited_once_with("message")
+
+
+@pytest.mark.asyncio
 async def test_turn_with_tools_but_no_text_keeps_its_card(controller):
     c = controller
     await c.frame("t", "chat", "", reply_to="in", source_id="in")

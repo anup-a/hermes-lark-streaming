@@ -176,7 +176,8 @@ class StreamCardController(StreamingController):
         """回合没有任何可见内容（如对后台通知静默）时撤回占位卡，而不是留下一张「完成。」."""
         session = turn.session
         visible = turn.tools or any(
-            seg.type != SegmentType.ANSWER or seg.text.strip() for seg in session.segment_state.segments
+            seg.type == SegmentType.TOOL or (seg.type == SegmentType.ANSWER and seg.text.strip())
+            for seg in session.segment_state.segments
         )
         if visible or not session.card_msg_id or self._client is None:
             return False
