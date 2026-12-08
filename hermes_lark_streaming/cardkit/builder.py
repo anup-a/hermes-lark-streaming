@@ -146,9 +146,14 @@ def _verdict(segments: list[Segment]) -> tuple[str, str, Segment | None, str]:
                 title = title.replace("`", "").strip().rstrip(":").strip()
                 if not title:
                     return "", "", None, ""
-                if len(title) > _VERDICT_MAX:
-                    title = title[: _VERDICT_MAX - 1].rstrip() + "…"
                 rest = "\n".join(lines[i + 1:]).lstrip("\n")
+                if len(title) > _VERDICT_MAX:
+                    # 不截断丢字：在最后一个分句处切开，剩下的半句挪到正文开头；找不到分句就整行保留
+                    cut = max(title.rfind(sep, 0, _VERDICT_MAX) for sep in (": ", ". ", "; ", ", "))
+                    if cut > 20:
+                        tail = title[cut + 1:].strip()
+                        title = title[:cut].rstrip()
+                        rest = f"{tail[:1].upper()}{tail[1:]}\n\n{rest}" if rest else tail[:1].upper() + tail[1:]
                 return f"{mark} {title}", color, seg, rest
         return "", "", None, ""
     return "", "", None, ""
