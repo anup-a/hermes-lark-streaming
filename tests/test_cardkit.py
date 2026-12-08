@@ -704,6 +704,19 @@ class TestVerdictHeader:
         body = self._body(card)
         assert "Root cause" not in body and "504 after 60 s" in body
 
+    def test_long_verdict_split_not_cut(self) -> None:
+        line = ("✅ Yes, if the 3% is from the week before (Thu Nov 27 and Fri Nov 28), it was the data "
+                "problem: the \"GDPR permission denied\" failure left only one morning of orders")
+        card = self._card([_seg("answer", line + "\n\nMore detail.")])
+        title = card["header"]["title"]["content"]
+        assert "…" not in title and title.endswith("it was the data problem")
+        body = self._body(card)
+        assert body.lstrip().startswith("The \"GDPR permission denied\" failure") and "More detail." in body
+
+    def test_long_verdict_without_break_kept_whole(self) -> None:
+        line = "✅ " + "word" * 30
+        assert self._card([_seg("answer", line + "\nbody")])["header"]["title"]["content"] == line
+
     def test_each_mark_colour(self) -> None:
         for mark, color in (("✅", "green"), ("⏳", "blue"), ("❌", "red")):
             assert self._card([_seg("answer", f"{mark} Title\nbody")])["header"]["template"] == color
