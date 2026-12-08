@@ -58,6 +58,13 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
         self._stream_cursor = StreamingConfig.from_dict(self.cards._cfg._reload().get("streaming", {})).cursor
         self._card_routes: OrderedDict[tuple[str, str], str] = OrderedDict()
         self._topic_anchors: OrderedDict[tuple[str, str], str] = OrderedDict()
+        # 话题锚点落盘：网关重启后，合成回合（后台通知、lead 转达）仍能回到原话题
+        self._anchors_path = hermes_home() / "state" / "lark-topic-anchors.json"
+        try:
+            for k, v in json.loads(self._anchors_path.read_text()):
+                self._topic_anchors[(k[0], k[1])] = v
+        except Exception:
+            pass
         self._card_loop: asyncio.AbstractEventLoop | None = None
         self._static_cards: OrderedDict[str, None] = OrderedDict()
         ACTIVE.add(self)
@@ -84,6 +91,13 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
                 self._topic_anchors.move_to_end(key)
                 while len(self._topic_anchors) > 1024:
                     self._topic_anchors.popitem(last=False)
+                try:
+                    self._anchors_path.parent.mkdir(parents=True, exist_ok=True)
+                    tmp = self._anchors_path.with_suffix(".tmp")
+                    tmp.write_text(json.dumps([[list(k), v] for k, v in self._topic_anchors.items()]))
+                    tmp.replace(self._anchors_path)
+                except Exception:
+                    _logger.warning("topic anchors save failed", exc_info=True)
         await super().handle_message(event)
 
     def _topic_anchor(self, chat_id: str, session_key: str | None) -> str | None:
