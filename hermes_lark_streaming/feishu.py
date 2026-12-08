@@ -34,6 +34,7 @@ from lark_oapi.api.im.v1 import (
     CreateMessageRequest,
     CreateMessageRequestBody,
     DeleteMessageRequest,
+    ListMessageRequest,
     PatchMessageRequest,
     PatchMessageRequestBody,
     ReplyMessageRequest,
@@ -164,6 +165,19 @@ class FeishuClient:
                 await asyncio.sleep(delay)
         assert last_error is not None
         raise last_error
+
+    async def latest_thread_message(self, thread_id: str) -> str | None:
+        """话题里最新一条消息的 id，用作回复锚点，避免合成回合在话题群里新开话题."""
+        request = (
+            ListMessageRequest.builder()
+            .container_id_type("thread").container_id(thread_id)
+            .sort_type("ByCreateTimeDesc").page_size(5).build()
+        )
+        resp = await self._checked_call("latest_thread_message", lambda: self._client.im.v1.message.alist(request))
+        for item in (getattr(getattr(resp, "data", None), "items", None) or []):
+            if not getattr(item, "deleted", False) and getattr(item, "message_id", None):
+                return item.message_id
+        return None
 
     async def delete_message(self, message_id: str) -> None:
         """撤回机器人自己发出的消息."""

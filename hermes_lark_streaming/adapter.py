@@ -107,6 +107,21 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
             return None
         return self._topic_anchors.get((chat_id, thread_id))
 
+    async def _fetch_topic_anchor(self, chat_id: str, session_key: str | None) -> str | None:
+        """内存/磁盘都没有锚点时，向 Lark 查话题最新消息；话题会话绝不落到群主时间线."""
+        thread_id = (session_key or "").rsplit(":", 1)[-1]
+        client = getattr(self.cards, "_client", None)
+        if not thread_id.startswith("omt_") or client is None:
+            return None
+        try:
+            anchor = await client.latest_thread_message(thread_id)
+        except Exception:
+            _logger.warning("topic anchor lookup failed: %s", thread_id, exc_info=True)
+            return None
+        if anchor:
+            self._topic_anchors[(chat_id, thread_id)] = anchor
+        return anchor
+
     def _reply_target(self, chat_id: str, candidate: str | None) -> str | None:
         """Lark replies reject ids that are not open_message_ids (code 99992354).
 
@@ -143,6 +158,8 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
         anchor = self._card_routes.get((chat_id, source_id)) or self._reply_target(chat_id, reply_to)
         if not anchor:
             anchor = self._topic_anchor(chat_id, get_session_env("HERMES_SESSION_KEY"))
+        if not anchor:
+            anchor = await self._fetch_topic_anchor(chat_id, get_session_env("HERMES_SESSION_KEY"))
         try:
             return await self.cards.frame(
                 turn_id,
