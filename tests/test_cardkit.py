@@ -684,6 +684,21 @@ class TestConclusionHeader:
         assert "Completed" in card["header"]["title"]["content"]
 
 
+class TestToolDisplayCurrent:
+    def test_line_shows_running_step_then_count(self) -> None:
+        from hermes_lark_streaming.cardkit import builder as b
+        from hermes_lark_streaming.streaming.segment_helper import build_tool_update_action
+        running = [{"title": "Terminal", "status": "success"}, {"title": "Read file", "status": "running"}]
+        assert "Read file…" in b._build_tool_line(running)["content"]
+        assert "2 steps" in b._build_tool_line([{"title": "T", "status": "success"}] * 2)["content"]
+        old, b.TOOL_DISPLAY = b.TOOL_DISPLAY, "current"
+        try:
+            act = build_tool_update_action(element_id="x", steps=running)
+            assert act["params"]["partial_element"] == {"content": b._tool_line_text(running)}
+        finally:
+            b.TOOL_DISPLAY = old
+
+
 class TestVerdictHeader:
     def _card(self, segments: list[Segment], **kw: object) -> dict:
         return build_complete_card(

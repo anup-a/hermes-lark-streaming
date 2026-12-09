@@ -4,10 +4,13 @@ from __future__ import annotations
 
 from typing import Any
 
+from ..cardkit import builder as _builder
 from ..cardkit.builder import (
     _LOADING_ELEMENT_ID,
     _build_reasoning_panel,
     _build_tool_panel,
+    _build_tool_line,
+    _tool_line_text,
     _format_elapsed,
     _streaming_element,
 )
@@ -86,7 +89,8 @@ def build_add_segment_action(
     elif seg.type == SegmentType.TOOL:
         start = seg.tool_offset
         end = seg.tool_end_offset if seg.tool_end_offset else len(all_steps)
-        element = _build_tool_panel(all_steps[start:end], expanded=False, element_id=seg.el_id)
+        element = (_build_tool_line(all_steps[start:end], element_id=seg.el_id) if _builder.TOOL_DISPLAY == "current"
+                   else _build_tool_panel(all_steps[start:end], expanded=False, element_id=seg.el_id))
     else:
         raise ValueError(f"unsupported segment type: {seg.type}")
 
@@ -130,6 +134,11 @@ def build_tool_update_action(
     steps: list[ToolDisplayStep],
 ) -> dict[str, Any]:
     """构造 tool panel 局部更新 action."""
+    if _builder.TOOL_DISPLAY == "current":
+        return {
+            "action": "partial_update_element",
+            "params": {"element_id": element_id, "partial_element": {"content": _tool_line_text(steps)}},
+        }
     panel = _build_tool_panel(steps, expanded=False)
     return {
         "action": "partial_update_element",

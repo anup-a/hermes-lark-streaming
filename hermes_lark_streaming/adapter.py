@@ -55,6 +55,8 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
                 )
             ),
         )
+        from .cardkit import builder as _card_builder
+        _card_builder.TOOL_DISPLAY = self.cards._cfg.tool_display
         self._stream_cursor = StreamingConfig.from_dict(self.cards._cfg._reload().get("streaming", {})).cursor
         self._card_routes: OrderedDict[tuple[str, str], str] = OrderedDict()
         self._topic_anchors: OrderedDict[tuple[str, str], str] = OrderedDict()

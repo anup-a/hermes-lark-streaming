@@ -226,6 +226,26 @@ def _loading_element() -> dict:
     }
 
 
+# card.tool_display: "panel"（默认，可折叠工具面板）| "current"（只一行：正在跑的那一步）
+TOOL_DISPLAY = "panel"
+
+
+def _tool_line_text(steps: list[ToolDisplayStep]) -> str:
+    if steps and steps[-1].get("status", "running") == "running":
+        now = str(steps[-1].get("title") or steps[-1].get("name") or "tool")[:60]
+        return f"<font color='grey'>🛠️ {_escape_md(now)}…</font>"
+    n = len(steps)
+    return f"<font color='grey'>🛠️ {n} step{'s' if n != 1 else ''}</font>"
+
+
+def _build_tool_line(steps: list[ToolDisplayStep], element_id: str | None = None) -> dict:
+    """tool_display=current：工具调用只占一行，显示当前那一步，完成后只剩步数."""
+    el: dict = {"tag": "markdown", "content": _tool_line_text(steps), "text_size": "notation"}
+    if element_id:
+        el["element_id"] = element_id
+    return el
+
+
 def _build_tool_panel(
     steps: list[ToolDisplayStep],
     elapsed_ms: float = 0,
@@ -594,7 +614,7 @@ def build_complete_card(
             end = seg.tool_end_offset if seg.tool_end_offset else len(all_tool_steps)
             steps = all_tool_steps[start:end]
             if steps:
-                elements.append(_build_tool_panel(steps, expanded=panel_expanded, element_id=None))
+                elements.append(_build_tool_line(steps) if TOOL_DISPLAY == "current" else _build_tool_panel(steps, expanded=panel_expanded, element_id=None))
         elif seg.type == SegmentType.ANSWER and seg.text:
             has_answer = True
             text = verdict_rest if seg is verdict_seg else seg.text
