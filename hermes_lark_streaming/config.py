@@ -40,6 +40,11 @@ class Config:
         return bool(sec.get("enabled", True))
 
     @property
+    def compact_work(self) -> bool:
+        """过程卡紧凑模式（card.compact_work）."""
+        return bool(self._card_options().get("compact_work", False))
+
+    @property
     def tool_display(self) -> str:
         """工具调用展示：panel（折叠面板）或 current（只显示当前一步）（card.tool_display）."""
         return str(self._card_options().get("tool_display", "panel"))
