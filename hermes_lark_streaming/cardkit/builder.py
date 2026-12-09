@@ -242,6 +242,11 @@ def _build_tool_panel(
     if elapsed_ms > 0:
         en_parts.append(f"({_format_elapsed(elapsed_ms)})")
         zh_parts.append(f"({_format_elapsed(elapsed_ms)})")
+    if steps and steps[-1].get("status", "running") == "running":
+        # 折叠时标题行显示正在跑的那一步，过程卡不用展开也能看到进度
+        now = str(steps[-1].get("title") or steps[-1].get("name") or "tool")[:40]
+        en_parts.append(f"{now}…")
+        zh_parts.append(f"{now}…")
 
     children: list[dict] = []
     for s in steps:
