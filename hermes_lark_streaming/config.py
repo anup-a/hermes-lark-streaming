@@ -40,6 +40,11 @@ class Config:
         return bool(sec.get("enabled", True))
 
     @property
+    def tool_display(self) -> str:
+        """工具调用展示：panel（折叠面板）或 current（只显示当前一步）（card.tool_display）."""
+        return str(self._card_options().get("tool_display", "panel"))
+
+    @property
     def panel_expanded(self) -> bool:
         """完成态卡片中面板（工具、推理）是否保持展开."""
         sec = self._card_options()
