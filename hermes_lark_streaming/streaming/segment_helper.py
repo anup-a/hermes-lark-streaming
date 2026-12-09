@@ -15,6 +15,7 @@ from ..cardkit.builder import (
     _streaming_element,
 )
 from ..cardkit.i18n import _T, _i18n
+from . import segments as _segments
 from .segments import Segment, SegmentType
 from .tooluse import ToolDisplayStep
 
@@ -80,7 +81,7 @@ def build_add_segment_action(
         element = _build_reasoning_panel(
             " ",
             seg.elapsed_ms,
-            expanded=True,
+            expanded=not _segments.COMPACT,
             element_id=seg.el_id,
             text_element_id=seg.text_el_id,
         )

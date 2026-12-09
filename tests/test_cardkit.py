@@ -699,6 +699,29 @@ class TestToolDisplayCurrent:
             b.TOOL_DISPLAY = old
 
 
+class TestCompactWork:
+    def test_one_reasoning_panel_one_tool_line_notes_folded(self) -> None:
+        from hermes_lark_streaming.streaming import segments as sg
+        old, sg.COMPACT = sg.COMPACT, True
+        try:
+            st = sg.SegmentState()
+            st.on_reasoning_delta("think 1")
+            st.on_answer_delta("Now checking the code.")
+            st.on_tool_event(1)
+            st.on_reasoning_delta(" think 2")
+            st.on_answer_delta("Next step.")
+            st.on_tool_event(2)
+            st.on_tool_event(3)
+            st.on_answer_delta("Final answer")
+            kinds = [s.type for s in st.segments if s.type != sg.SegmentType.ANSWER or s.text]
+            assert kinds == [sg.SegmentType.REASONING, sg.SegmentType.TOOL, sg.SegmentType.ANSWER]
+            r = st.segments[0].text
+            assert "think 1" in r and "think 2" in r and "Now checking the code." in r and "Next step." in r
+            assert st.segments[-1].text == "Final answer"
+        finally:
+            sg.COMPACT = old
+
+
 class TestVerdictHeader:
     def _card(self, segments: list[Segment], **kw: object) -> dict:
         return build_complete_card(

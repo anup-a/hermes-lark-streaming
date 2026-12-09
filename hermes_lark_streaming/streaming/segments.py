@@ -6,6 +6,10 @@ import time
 from enum import StrEnum
 
 
+# card.compact_work：过程卡只保留一个推理面板 + 一行工具状态；工具前的过渡语并入推理面板
+COMPACT = False
+
+
 class SegmentType(StrEnum):
     REASONING = "reasoning"
     ANSWER = "answer"
@@ -77,7 +81,8 @@ class SegmentState:
         seg = Segment(SegmentType.ANSWER, f"answer_{c}")
         seg.text = text
         seg.start_time = time.time()
-        self._finalize_prev_reasoning(seg.start_time)
+        if not COMPACT:
+            self._finalize_prev_reasoning(seg.start_time)
         self.segments.append(seg)
         return seg
 
@@ -87,7 +92,8 @@ class SegmentState:
         seg = Segment(SegmentType.TOOL, f"tools_{c}")
         seg.tool_offset = tool_offset
         seg.start_time = time.time()
-        self._finalize_prev_reasoning(seg.start_time)
+        if not COMPACT:
+            self._finalize_prev_reasoning(seg.start_time)
         self.segments.append(seg)
         return seg
 
@@ -98,8 +104,15 @@ class SegmentState:
                 seg.elapsed_ms = (now - seg.start_time) * 1000
                 break
 
+    def _first(self, seg_type: SegmentType) -> Segment | None:
+        return next((s for s in self.segments if s.type == seg_type), None)
+
     def on_reasoning_delta(self, text: str) -> None:
         """处理 reasoning 增量，同类型追加否则新建 segment."""
+        if COMPACT and (first := self._first(SegmentType.REASONING)) is not None:
+            first.text += text
+            first.dirty = True
+            return
         if self.segments and self.segments[-1].type == SegmentType.REASONING:
             self.segments[-1].text += text
             self.segments[-1].dirty = True
@@ -118,6 +131,18 @@ class SegmentState:
         """处理工具调用事件，同类型标记 dirty 否则新建 segment 并终结前序 tool segment."""
         if tool_step_count <= 0:
             return
+        if COMPACT:
+            last = self.segments[-1] if self.segments else None
+            if last is not None and last.type == SegmentType.ANSWER and last.text.strip():
+                note = last.text.strip()
+                last.text = ""
+                last.dirty = True
+                self.on_reasoning_delta(f"\n\n{note}\n\n")
+            tool = self._first(SegmentType.TOOL)
+            if tool is not None:
+                tool.tool_end_offset = 0
+                tool.dirty = True
+                return
         if self.segments and self.segments[-1].type == SegmentType.TOOL:
             self.segments[-1].dirty = True
             return
