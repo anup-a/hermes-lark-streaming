@@ -220,7 +220,7 @@ LOADER_IMG_KEY = ""
 def _loading_element() -> dict:
     if LOADER_IMG_KEY:
         return {
-            "tag": "img", "img_key": LOADER_IMG_KEY, "size": "156px 24px", "scale_type": "crop_center",
+            "tag": "img", "img_key": LOADER_IMG_KEY, "size": "stretch", "scale_type": "crop_center",
             "transparent": True, "alt": {"tag": "plain_text", "content": "working"},
             "element_id": _LOADING_ELEMENT_ID,
         }
