@@ -40,6 +40,11 @@ class Config:
         return bool(sec.get("enabled", True))
 
     @property
+    def loader_img_key(self) -> str:
+        """加载动图的 image_key（card.loader_img_key），空则用默认三点图标."""
+        return str(self._card_options().get("loader_img_key", "") or "")
+
+    @property
     def compact_work(self) -> bool:
         """过程卡紧凑模式（card.compact_work）."""
         return bool(self._card_options().get("compact_work", False))

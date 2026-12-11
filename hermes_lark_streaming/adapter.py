@@ -57,6 +57,7 @@ class FeishuStreamingAdapter(builtin.FeishuAdapter):
         )
         from .cardkit import builder as _card_builder
         _card_builder.TOOL_DISPLAY = self.cards._cfg.tool_display
+        _card_builder.LOADER_IMG_KEY = self.cards._cfg.loader_img_key
         from .streaming import segments as _card_segments
         _card_segments.COMPACT = self.cards._cfg.compact_work
         self._stream_cursor = StreamingConfig.from_dict(self.cards._cfg._reload().get("streaming", {})).cursor
