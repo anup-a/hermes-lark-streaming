@@ -109,6 +109,21 @@ def build_add_segment_action(
     }
 
 
+def build_reasoning_headline_action(seg: Segment, headline: str) -> dict[str, Any]:
+    """紧凑模式：折叠的推理面板标题实时显示最新一句（看板）."""
+    title = f"💭 {headline}"
+    return {
+        "action": "partial_update_element",
+        "params": {
+            "element_id": seg.el_id,
+            "partial_element": {"header": {"title": {
+                "tag": "plain_text", "content": title, "i18n_content": _i18n(title, title),
+                "text_color": "grey", "text_size": "notation",
+            }}},
+        },
+    }
+
+
 def build_reasoning_finalized_action(seg: Segment) -> dict[str, Any]:
     """构造 reasoning header 耗时终结 action."""
     elapsed = _format_elapsed(seg.elapsed_ms)

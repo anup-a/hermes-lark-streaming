@@ -821,3 +821,12 @@ class TestFoldDetails:
             segments=[_seg("answer", "V.\n**Details**\nx")], all_tool_steps=[], footer_enabled=False,
         )
         assert [e["tag"] for e in card["body"]["elements"]] == ["markdown"]
+
+
+class TestLatestThought:
+    def test_picks_last_complete_sentence(self) -> None:
+        from hermes_lark_streaming.streaming.segments import latest_thought
+        assert latest_thought("First idea.\n\nNow checking the branch. Then I merge") == "Now checking the branch."
+        assert latest_thought("**Checking which branch PRE runs.**") == "Checking which branch PRE runs."
+        assert latest_thought("") == ""
+        assert len(latest_thought("x" * 300)) <= 90

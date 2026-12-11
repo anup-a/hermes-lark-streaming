@@ -34,13 +34,15 @@ from .segment_helper import (
     FOOTER_RESERVE,
     build_add_segment_action,
     build_reasoning_finalized_action,
+    build_reasoning_headline_action,
     build_tool_update_action,
     estimate_segment_elements,
     estimate_tool_elements,
     find_tool_split_offset,
     tool_segment_end,
 )
-from .segments import Segment, SegmentState, SegmentType
+from . import segments as _segments
+from .segments import Segment, SegmentState, SegmentType, latest_thought
 from .session import SessionState
 from .text import split_reasoning_text
 
@@ -449,6 +451,14 @@ class StreamingController:
                         seg.text_el_id,
                         content,
                     )
+                    if _segments.COMPACT and not seg.elapsed_ms:
+                        headline = latest_thought(seg.text)
+                        if headline and headline != seg.headline:
+                            seg.headline = headline
+                            await self._cardkit_call(
+                                session, self._client.cardkit_batch_update, session.card_id,
+                                [build_reasoning_headline_action(seg, headline)],
+                            )
                 elif seg.type == SegmentType.ANSWER:
                     content = seg.text
                     if self._cfg.inline_cards:
