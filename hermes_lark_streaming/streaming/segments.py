@@ -2,12 +2,27 @@
 
 from __future__ import annotations
 
+import re
 import time
 from enum import StrEnum
 
 
 # card.compact_work：过程卡只保留一个推理面板 + 一行工具状态；工具前的过渡语并入推理面板
 COMPACT = False
+
+
+def latest_thought(text: str, limit: int = 90) -> str:
+    """推理文本里最新一句（看板用）：取最后一个非空行的最后一个完整句子."""
+    lines = [ln.strip(" -*#>`") for ln in (text or "").splitlines() if ln.strip(" -*#>`")]
+    if not lines:
+        return ""
+    last = lines[-1]
+    parts = [p.strip() for p in re.split(r"(?<=[.!?。！？])\s+", last) if p.strip()]
+    pick = parts[-1] if parts else last
+    if len(parts) > 1 and not re.search(r"[.!?。！？]$", pick):
+        pick = parts[-2]  # 最后半句还在流式输出，先显示上一句完整的
+    pick = " ".join(pick.replace("**", "").split())
+    return pick if len(pick) <= limit else pick[: limit - 1].rstrip() + "…"
 
 
 class SegmentType(StrEnum):
@@ -24,6 +39,7 @@ class Segment:
         "dirty",
         "el_id",
         "elapsed_ms",
+        "headline",
         "element_estimate",
         "reasoning_finalized",
         "start_time",
@@ -47,6 +63,7 @@ class Segment:
         self.start_time: float = 0.0
         self.elapsed_ms: float = 0.0
         self.reasoning_finalized: bool = False
+        self.headline: str = ""
 
 
 class SegmentState:
