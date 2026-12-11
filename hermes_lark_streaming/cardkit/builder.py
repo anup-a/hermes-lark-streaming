@@ -246,6 +246,72 @@ def _build_tool_line(steps: list[ToolDisplayStep], element_id: str | None = None
     return el
 
 
+# tool_display=terminal：One Dark / One Light 终端块，显示最近 3 条命令 + 状态行（随卡片主题切换）
+_TERM_LIGHT = {"bg": "243,244,246", "fg": "56,58,66", "dim": "160,161,167", "green": "80,161,79", "blue": "64,120,242",
+               "purple": "166,38,164", "yellow": "193,132,1", "red": "228,86,73", "cyan": "1,132,188"}
+_TERM_DARK = {"bg": "40,44,52", "fg": "171,178,191", "dim": "92,99,112", "green": "152,195,121", "blue": "97,175,239",
+              "purple": "198,120,221", "yellow": "229,192,123", "red": "224,108,117", "cyan": "86,182,194"}
+TERM_STYLE = {"color": {f"t_{k}": {"light_mode": f"rgba({_TERM_LIGHT[k]},1)", "dark_mode": f"rgba({_TERM_DARK[k]},1)"}
+                        for k in _TERM_LIGHT}}
+
+
+def _tf(color: str, text: str) -> str:
+    return f"<font color='t_{color}'>{text}</font>"
+
+
+def _term_cmd(step: ToolDisplayStep) -> str:
+    cmd = " ".join(str(step.get("detail") or step.get("title") or step.get("name") or "tool").split())
+    return cmd[:110] + ("…" if len(cmd) > 110 else "")
+
+
+def _term_paint(cmd: str) -> str:
+    parts = _escape_md(cmd).split(" ")
+    out = [_tf("blue", parts[0])]
+    for p in parts[1:]:
+        if p.startswith("-"):
+            out.append(_tf("purple", p))
+        elif p[:1] in ("'", '"'):
+            out.append(_tf("green", p))
+        elif "/" in p or "." in p:
+            out.append(_tf("yellow", p))
+        else:
+            out.append(_tf("fg", p))
+    return " ".join(out)
+
+
+def _terminal_text(steps: list[ToolDisplayStep]) -> str:
+    lines = []
+    for st in steps[-3:]:
+        status = st.get("status", "running")
+        if status == "running":
+            lines.append(_tf("green", "❯ ") + _term_paint(_term_cmd(st)))
+        elif status == "error":
+            lines.append(_tf("red", "✗ " + _escape_md(_term_cmd(st))))
+        else:
+            lines.append(_tf("dim", "✓ " + _escape_md(_term_cmd(st))))
+    n = len(steps)
+    running = bool(steps) and steps[-1].get("status", "running") == "running"
+    status = f"step {n} · {steps[-1].get('title') or steps[-1].get('name') or 'tool'}…" if running \
+        else f"{n} step{'s' if n != 1 else ''}"
+    return "\n".join(lines + [_tf("cyan", _escape_md(status))])
+
+
+def _build_terminal(steps: list[ToolDisplayStep], element_id: str | None = None) -> dict:
+    bar = _tf("red", "●") + " " + _tf("yellow", "●") + " " + _tf("green", "●") + "   " + _tf("dim", "zex")
+    text: dict = {"tag": "markdown", "text_size": "notation", "content": _terminal_text(steps)}
+    block: dict = {"tag": "column_set", "background_style": "t_bg", "columns": [{
+        "tag": "column", "padding": "10px 14px 12px 14px", "vertical_spacing": "6px", "elements": [
+            {"tag": "markdown", "text_size": "notation", "content": bar}, {"tag": "hr", "margin": "0px"}, text]}]}
+    if element_id:
+        block["element_id"] = element_id
+        text["element_id"] = f"{element_id}_t"
+    return block
+
+
+def _build_tool_compact(steps: list[ToolDisplayStep], element_id: str | None = None) -> dict:
+    return _build_terminal(steps, element_id) if TOOL_DISPLAY == "terminal" else _build_tool_line(steps, element_id)
+
+
 def _build_tool_panel(
     steps: list[ToolDisplayStep],
     elapsed_ms: float = 0,
@@ -546,6 +612,7 @@ def build_streaming_card_v2(
     card = {
         "schema": "2.0",
         "config": {
+            **({"style": TERM_STYLE} if TOOL_DISPLAY == "terminal" else {}),
             "width_mode": width_mode,
             "streaming_mode": True,
             "streaming_config": {
@@ -614,7 +681,7 @@ def build_complete_card(
             end = seg.tool_end_offset if seg.tool_end_offset else len(all_tool_steps)
             steps = all_tool_steps[start:end]
             if steps:
-                elements.append(_build_tool_line(steps) if TOOL_DISPLAY == "current" else _build_tool_panel(steps, expanded=panel_expanded, element_id=None))
+                elements.append(_build_tool_compact(steps) if TOOL_DISPLAY in ("current", "terminal") else _build_tool_panel(steps, expanded=panel_expanded, element_id=None))
         elif seg.type == SegmentType.ANSWER and seg.text:
             has_answer = True
             text = verdict_rest if seg is verdict_seg else seg.text
@@ -658,6 +725,7 @@ def build_complete_card(
     card: dict[str, Any] = {
         "schema": "2.0",
         "config": {
+            **({"style": TERM_STYLE} if TOOL_DISPLAY == "terminal" else {}),
             "width_mode": width_mode,
             "wide_screen_mode": True,
             "update_multi": True,

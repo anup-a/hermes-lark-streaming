@@ -699,6 +699,26 @@ class TestToolDisplayCurrent:
             b.TOOL_DISPLAY = old
 
 
+class TestToolDisplayTerminal:
+    def test_last_three_commands_status_and_update_target(self) -> None:
+        from hermes_lark_streaming.cardkit import builder as b
+        from hermes_lark_streaming.streaming import segment_helper as h
+        steps = [{"title": "Terminal", "detail": f"echo {i}", "status": "success"} for i in range(4)]
+        steps.append({"title": "Terminal", "detail": "go test ./internal/x/ -count=1", "status": "running"})
+        text = b._terminal_text(steps)  # type: ignore[arg-type]
+        assert "echo 0" not in text and "echo 1" not in text and "echo 3" in text
+        assert "❯" in text and "step 5 · Terminal…" in text
+        old, b.TOOL_DISPLAY = b.TOOL_DISPLAY, "terminal"
+        try:
+            act = h.build_tool_update_action(element_id="tools_3", steps=steps)  # type: ignore[arg-type]
+            assert act["params"]["element_id"] == "tools_3_t"
+            assert h.estimate_tool_elements(0, 5, steps) == 5  # type: ignore[arg-type]
+            block = b._build_terminal(steps, "tools_3")  # type: ignore[arg-type]
+            assert block["element_id"] == "tools_3" and block["background_style"] == "t_bg"
+        finally:
+            b.TOOL_DISPLAY = old
+
+
 class TestCompactWork:
     def test_one_reasoning_panel_one_tool_line_notes_folded(self) -> None:
         from hermes_lark_streaming.streaming import segments as sg
