@@ -213,7 +213,17 @@ def _conclusion(segments: list[Segment]) -> str:
     return ""
 
 
+# card.loader_img_key：用一张动图（如贪吃蛇）替代默认的三点加载图标
+LOADER_IMG_KEY = ""
+
+
 def _loading_element() -> dict:
+    if LOADER_IMG_KEY:
+        return {
+            "tag": "img", "img_key": LOADER_IMG_KEY, "size": "156px 24px", "scale_type": "crop_center",
+            "transparent": True, "alt": {"tag": "plain_text", "content": "working"},
+            "element_id": _LOADING_ELEMENT_ID,
+        }
     return {
         "tag": "markdown",
         "content": " ",
