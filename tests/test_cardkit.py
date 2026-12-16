@@ -830,3 +830,14 @@ class TestLatestThought:
         assert latest_thought("**Checking which branch PRE runs.**") == "Checking which branch PRE runs."
         assert latest_thought("") == ""
         assert len(latest_thought("x" * 300)) <= 90
+
+
+class TestVerdictLinks:
+    def test_header_link_moves_to_body(self) -> None:
+        from hermes_lark_streaming.cardkit.builder import _verdict
+        from hermes_lark_streaming.streaming.segments import Segment, SegmentType
+        s = Segment(SegmentType.ANSWER, "answer_0")
+        s.text = "✅ The MR is ready: [!3517](https://code.byted.org/x/merge_requests/3517), into pre-release.\n\nBody."
+        title, _, _, rest = _verdict([s])
+        assert "](" not in title and "!3517" in title
+        assert rest.startswith("🔗 [!3517](https://code.byted.org/x/merge_requests/3517)") and "Body." in rest
