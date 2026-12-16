@@ -147,6 +147,10 @@ def _verdict(segments: list[Segment]) -> tuple[str, str, Segment | None, str]:
                 if not title:
                     return "", "", None, ""
                 rest = "\n".join(lines[i + 1:]).lstrip("\n")
+                # 标题里的链接点不动（Anup 2026-12-16）：标题只留文字，链接挪到正文第一行
+                links = [m.group(0) for m in _MD_LINK_RE.finditer(bare[len(mark):]) if not m.group(0).startswith("!")]
+                if links:
+                    rest = "🔗 " + " · ".join(links) + ("\n\n" + rest if rest else "")
                 if len(title) > _VERDICT_MAX:
                     # 不截断丢字：在最后一个分句处切开，剩下的半句挪到正文开头；找不到分句就整行保留
                     cut = max(title.rfind(sep, 0, _VERDICT_MAX) for sep in (": ", ". ", "; ", ", "))
