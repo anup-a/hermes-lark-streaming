@@ -61,6 +61,17 @@ _BASE_CSS = (
     "html{padding:8px;background:var(--background)}"
     "body{margin:0;color:var(--foreground);font:15px/1.5 var(--font-sans)}"
 )
+# Fit to width (Anup 2026-12-21): pages wider than the window were cut on the right. Measure the
+# widest element (scrollWidth misses boxes clipped by overflow:hidden parents) and zoom the whole
+# page down so everything fits; re-checked late so charts drawn by scripts are included.
+_FIT_JS = (
+    "<script>(function(){function fit(){var d=document.documentElement;d.style.zoom='';"
+    "var w=Math.max(d.scrollWidth,document.body?document.body.scrollWidth:0);"
+    "document.querySelectorAll('body *').forEach(function(e){var r=e.getBoundingClientRect();"
+    "if(r.width>0&&r.right+8>w)w=r.right+8;});"
+    "var v=window.innerWidth;if(w>v+1)d.style.zoom=String(Math.max(0.5,v/w));}"
+    "addEventListener('load',function(){fit();setTimeout(fit,%d);});})();</script>"
+)
 _HEAD = f'<meta charset="utf-8"><style>{_BASE_CSS}</style>'
 # Same check as T3: vh units make a page grow with its frame forever.
 _VIEWPORT_HEIGHT = re.compile(r"(?<![\w.+/])(?:\d+(?:\.\d+)?|\.\d+)[sld]?vh(?![\w-])", re.I)
@@ -118,7 +129,11 @@ def render_page(html: str) -> RenderResult:
     with tempfile.TemporaryDirectory(prefix="lark-html-") as tmp:
         page, shot = os.path.join(tmp, "page.html"), os.path.join(tmp, "shot.png")
         with open(page, "w", encoding="utf-8") as f:
-            f.write(_document(html))
+            doc = _document(html)
+            fit = _FIT_JS % max(JS_BUDGET_MS - 600, 100)
+            doc = re.sub(r"</body>", lambda _m: fit + "</body>", doc, count=1, flags=re.I) \
+                if re.search(r"</body>", doc, re.I) else doc + fit
+            f.write(doc)
         cmd = [
             exe, "--headless=new", "--no-sandbox", "--disable-gpu", "--hide-scrollbars",
             "--enable-logging=stderr", "--v=0", "--allow-file-access-from-files",
