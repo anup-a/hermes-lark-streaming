@@ -8,6 +8,9 @@ from typing import Any
 
 import yaml
 
+_YAML_LOADER = getattr(yaml, "CSafeLoader", yaml.SafeLoader)
+_RELOAD_CACHE: dict = {}
+
 DEFAULT_DOMAIN = "https://open.feishu.cn"  # SDK 根域名，Larksuite 用 https://open.larksuite.com
 LARK_DOMAIN = "https://open.larksuite.com"
 
@@ -216,9 +219,19 @@ class Config:
 
     def _reload(self) -> dict[str, Any]:
         """从磁盘重新读取配置（不更新缓存），供运行时可变的配置项使用."""
+        # 只在文件变化时重新解析：config.yaml 有 128 KB，纯 Python YAML 解析要几十毫秒，而
+        # show_reasoning 在事件循环里每个流式事件都会调用。DeepSeek 流速快，两路并发时把事件
+        # 循环卡死，看门狗重启了网关（2026-12-21 09:42）。
         path = _config_path(self._home)
-        if path.exists():
-            text = path.read_text(encoding="utf-8")
-            config = yaml.safe_load(text)
-            return config if isinstance(config, dict) else {}
-        return {}
+        try:
+            st = path.stat()
+        except OSError:
+            return {}
+        key = (st.st_mtime_ns, st.st_size)
+        cached = _RELOAD_CACHE.get(str(path))
+        if cached and cached[0] == key:
+            return cached[1]
+        config = yaml.load(path.read_text(encoding="utf-8"), Loader=_YAML_LOADER)
+        config = config if isinstance(config, dict) else {}
+        _RELOAD_CACHE[str(path)] = (key, config)
+        return config
