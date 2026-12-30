@@ -25,6 +25,7 @@ running as the live Feishu card plugin for his Hermes agent (Zex).
 - `card.header.title: conclusion`: the green completed header shows the answer's first line instead of "Completed"
 - `card.header.title: verdict`: when the answer's first line starts with ✅ / ⏳ / ⚠️ / ❌, that line becomes the header title (and leaves the body) and the mark picks the colour: green / blue / orange / red. Unmarked answers fall back to `conclusion`
 - `card.fold_details`: a standalone `**Details**` / `**Evidence…**` / `**How I checked…**` line (bold or `#` heading) in the answer folds everything after it into a collapsed panel
+- `card.max_visible_chars`: a visible answer longer than the limit folds its middle into a collapsed **More detail** panel at block boundaries; the opening and the closing section (decision / next step) stay visible. Ported from KeyClaw's final-card auto-fold
 
 ## Remotes and checkouts
 

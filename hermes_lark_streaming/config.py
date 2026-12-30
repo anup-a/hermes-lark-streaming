@@ -151,6 +151,14 @@ class Config:
         return bool(self._card_options().get("fold_details", False))
 
     @property
+    def max_visible_chars(self) -> int:
+        """正文可见字数上限，超过时中段折进「More detail」面板（card.max_visible_chars，0 = 关）."""
+        try:
+            return max(0, int(self._card_options().get("max_visible_chars", 0) or 0))
+        except (TypeError, ValueError):
+            return 0
+
+    @property
     def footer_enabled(self) -> bool:
         """完成态卡片是否显示 footer."""
         sec = self._card_options()

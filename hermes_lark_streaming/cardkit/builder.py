@@ -174,6 +174,61 @@ def _fold_details(content: str) -> tuple[str, str, str]:
     return content[: m.start()].rstrip(), m.group(1).strip(), body
 
 
+# max_visible_chars：正文（Evidence 折叠之前）超过上限时，把中段折进「More detail」面板。
+# 只在空行后的块边界切（不切代码围栏、不切缩进续行）；结尾一节（决定 / 下一步）保持可见。
+_FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+_FENCED_BLOCK_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})[^\n]*\n.*?^ {0,3}\1[ \t]*$", re.MULTILINE | re.DOTALL)
+_LABEL_LINE_RE = re.compile(r"^(?:#{1,6}[ \t]+\S.*|\*\*[^*\n]{1,80}\*\*:?)[ \t]*$")
+_FOLD_TAIL_SECTION_MAX = 500
+_FOLD_TAIL_BLOCK_MAX = 300
+_FOLD_MIN_MIDDLE = 200
+_FOLD_LONG_TITLE = "More detail"
+
+
+def _visible_len(text: str) -> int:
+    """可见字数：代码围栏（含渲染成图片的 html 块）不计."""
+    return len(_FENCED_BLOCK_RE.sub("", text).strip())
+
+
+def _block_starts(text: str) -> list[int]:
+    """空行之后、围栏之外、非缩进行的起始偏移."""
+    cuts: list[int] = []
+    offset, fence, prev_blank = 0, "", False
+    for line in text.splitlines(keepends=True):
+        m = _FENCE_RE.match(line)
+        if not fence and offset and prev_blank and line.strip() and not line.startswith((" ", "\t")):
+            cuts.append(offset)
+        if m:
+            if not fence:
+                fence = m.group(1)[0]
+            elif m.group(1)[0] == fence and not line[m.end():].strip():
+                fence = ""
+        prev_blank = not line.strip()
+        offset += len(line)
+    return cuts
+
+
+def _fold_long(text: str, limit: int) -> tuple[str, str, str]:
+    """返回 (可见开头, 折叠中段, 可见结尾)；不需要或无法安全折叠时中段为空."""
+    if limit <= 0 or _visible_len(text) <= limit:
+        return text, "", ""
+    cuts = _block_starts(text)
+    if not cuts:
+        return text, "", ""
+    head_cut = max((c for c in cuts if _visible_len(text[:c]) <= limit), default=cuts[0])
+    tail_cut = len(text)
+    later = [c for c in cuts if c > head_cut]
+    sections = [c for c in later if _LABEL_LINE_RE.match(text[c:].split("\n", 1)[0])]
+    if sections and len(text) - sections[-1] <= _FOLD_TAIL_SECTION_MAX:
+        tail_cut = sections[-1]
+    elif later and len(text) - later[-1] <= _FOLD_TAIL_BLOCK_MAX:
+        tail_cut = later[-1]
+    middle = text[head_cut:tail_cut].strip("\n")
+    if _visible_len(middle) < _FOLD_MIN_MIDDLE:
+        return text, "", ""
+    return text[:head_cut].rstrip(), middle, text[tail_cut:].strip("\n")
+
+
 def _build_details_panel(title: str, content: str, text_size: str) -> dict:
     return _collapsible_panel(
         expanded=False,
@@ -666,6 +721,7 @@ def build_complete_card(
     done_placeholder: bool = True,
     header_title: str = "status",
     fold_details: bool = False,
+    max_visible_chars: int = 0,
     extra_elements: list[dict] | None = None,
     extra_header: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
@@ -702,9 +758,14 @@ def build_complete_card(
             fold_title, fold_body = "", ""
             if fold_details:
                 text, fold_title, fold_body = _fold_details(text)
-            content = _downgrade_tables(optimize_markdown_style(text)) if text.strip() else ""
-            for chunk in _split_long_text(content) if content else []:
-                elements.append({"tag": "markdown", "content": chunk, "text_size": body_text_size})
+            head, long_body, tail = _fold_long(text, max_visible_chars)
+            for part, folded in ((head, False), (long_body, True), (tail, False)):
+                content = _downgrade_tables(optimize_markdown_style(part)) if part.strip() else ""
+                if content and folded:
+                    elements.append(_build_details_panel(_FOLD_LONG_TITLE, content, body_text_size))
+                    continue
+                for chunk in _split_long_text(content) if content else []:
+                    elements.append({"tag": "markdown", "content": chunk, "text_size": body_text_size})
             if fold_title:
                 body = _downgrade_tables(optimize_markdown_style(fold_body))
                 elements.append(_build_details_panel(fold_title, body, body_text_size))
