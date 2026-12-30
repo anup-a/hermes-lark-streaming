@@ -823,6 +823,61 @@ class TestFoldDetails:
         assert [e["tag"] for e in card["body"]["elements"]] == ["markdown"]
 
 
+class TestMaxVisibleChars:
+    PARA = "word " * 60  # 300 chars
+
+    def _elements(self, text: str, limit: int = 900, **kw: object) -> list[dict]:
+        card = build_complete_card(
+            segments=[_seg("answer", text)], all_tool_steps=[], footer_enabled=False,
+            fold_details=True, max_visible_chars=limit, **kw,  # type: ignore[arg-type]
+        )
+        return list(card["body"]["elements"])
+
+    def _long(self) -> str:
+        blocks = [f"**Key fact {i}.** {self.PARA}".strip() for i in range(6)]
+        return "\n\n".join([*blocks, "**Decision for you**\nSay go and I will ship it."])
+
+    def test_short_answer_untouched(self) -> None:
+        els = self._elements("Short.\n\nStill short.")
+        assert [e["tag"] for e in els] == ["markdown"]
+
+    def test_middle_folds_and_decision_stays_visible(self) -> None:
+        els = self._elements(self._long())
+        assert [e["tag"] for e in els] == ["markdown", "collapsible_panel", "markdown"]
+        assert len(els[0]["content"]) <= 900 and "Key fact 0" in els[0]["content"]
+        assert els[1]["expanded"] is False and "More detail" in els[1]["header"]["title"]["content"]
+        assert "Key fact 5" in els[1]["elements"][0]["content"]
+        assert "Say go" in els[2]["content"]
+
+    def test_nothing_is_lost(self) -> None:
+        text = self._long()
+        els = self._elements(text)
+        shown = els[0]["content"] + els[1]["elements"][0]["content"] + els[2]["content"]
+        for i in range(6):
+            assert f"Key fact {i}" in shown
+        assert shown.count("word") == text.count("word")
+
+    def test_code_fence_is_never_split_and_not_counted(self) -> None:
+        fence = "```html\n" + ("<div>x</div>\n\n" * 200) + "```"
+        els = self._elements(f"Intro.\n\n{fence}\n\nOutro.")
+        assert all(e["tag"] != "collapsible_panel" for e in els)
+
+    def test_evidence_fold_still_last(self) -> None:
+        els = self._elements(self._long() + "\n\n**Evidence**\n- logid 1")
+        assert [e["tag"] for e in els] == ["markdown", "collapsible_panel", "markdown", "collapsible_panel"]
+        assert "Evidence" in els[3]["header"]["title"]["content"]
+
+    def test_single_block_wall_is_left_alone(self) -> None:
+        els = self._elements("x" * 3000)
+        assert all(e["tag"] == "markdown" for e in els)
+
+    def test_off_by_default(self) -> None:
+        card = build_complete_card(
+            segments=[_seg("answer", self._long())], all_tool_steps=[], footer_enabled=False,
+        )
+        assert all(e["tag"] == "markdown" for e in card["body"]["elements"])
+
+
 class TestLatestThought:
     def test_picks_last_complete_sentence(self) -> None:
         from hermes_lark_streaming.streaming.segments import latest_thought

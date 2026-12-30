@@ -46,6 +46,14 @@ chat shows which answers need attention. Evidence and next steps go under a stan
 `**Evidence and what to do**` line, which folds into a collapsed panel so the card shows only the
 verdict and a short summary. Inspired by the KeyClaw bot's `set_final_card` output.
 
+### Long answers fold their middle (`max_visible_chars`)
+
+When the visible answer (code fences and the Evidence fold not counted) is longer than the limit,
+the middle moves into a collapsed **More detail** panel. The opening stays visible up to the limit,
+and so does the closing section (the decision or next step), so nothing the reader must act on is
+hidden. Cuts happen only at blank-line block boundaries, never inside a code fence; a single block
+with no boundary is left alone. Ported from KeyClaw's `final-card-auto-fold` (its limit is 900).
+
 ### Conclusion as the card title (`header.title: conclusion`)
 - The green "Completed" header shows the first line of the final answer instead (Markdown
   stripped, up to 80 characters). Errors and stops keep their status title.
@@ -109,6 +117,7 @@ platforms:
         rollover_minutes: 8
         card_actions_to_agent: true
         fold_details: true
+        max_visible_chars: 900
         inline_cards: true
         footer:
           fields:
@@ -196,6 +205,7 @@ All keys below are relative to `platforms.feishu.extra.card`. Unset values use t
 | `header.enabled` | `false` | Show the status header |
 | `header.title` | `status` | Completed-card header title: `status` ("Completed"), `conclusion` (first line of the final answer, Markdown stripped, up to 80 chars) or `verdict` (a first line starting with ✅ / ⏳ / ⚠️ / ❌ becomes the title and leaves the body; the mark sets the colour green / blue / orange / red; unmarked answers fall back to `conclusion`). Errors and stops keep their status |
 | `fold_details` | `false` | A standalone `**Details**`, `**Evidence…**` or `**How I checked…**` line (bold or `#` heading) folds the rest of the answer into a collapsed panel |
+| `max_visible_chars` | `0` | When the visible answer is longer than this many characters, fold its middle into a collapsed **More detail** panel; the opening and the closing section stay visible. `0` = off |
 | `body.text_size` | `normal_v2` | Answer Markdown font size; use a CardKit-supported size token |
 | `footer.enabled` | `true` | Show the final footer |
 | `footer.text_size` | `notation` | Footer font size; use a CardKit-supported size token |

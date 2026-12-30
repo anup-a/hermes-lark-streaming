@@ -123,6 +123,7 @@ class StreamingController:
             width_mode=self._cfg.width_mode,
             header_title=self._cfg.header_title,
             fold_details=self._cfg.fold_details,
+            max_visible_chars=self._cfg.max_visible_chars,
         )
 
     def _register_card(self, session: CardSession) -> None:
@@ -877,6 +878,7 @@ class StreamingController:
                 done_placeholder=done,
                 header_title=self._cfg.header_title,
                 fold_details=self._cfg.fold_details,
+                max_visible_chars=self._cfg.max_visible_chars,
                 extra_elements=inline_elements if done else None,
                 extra_header=inline_header if done else None,
             )
